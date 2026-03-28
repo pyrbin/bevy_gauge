@@ -1,23 +1,20 @@
-use crate::context::AttributeContext;
-use crate::modifier::{Modifier, TaggedModifier};
-use crate::tags::TagMask;
+use crate::{
+    context::AttributeContext,
+    modifier::{Modifier, TaggedModifier},
+    tags::TagMask,
+};
 
 /// How a attribute node's modifiers are reduced to produce a single value.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub enum ReduceFn {
     /// Sum all modifier values. Default for "added"/"flat" style attributes.
+    #[default]
     Sum,
     /// Multiply all modifier values. Default for "more"/"less" style multipliers.
     /// The base is 1.0; each modifier is treated as `(1 + modifier_value)`.
     Product,
     /// User-defined reduction function.
     Custom(fn(&[f32]) -> f32),
-}
-
-impl Default for ReduceFn {
-    fn default() -> Self {
-        ReduceFn::Sum
-    }
 }
 
 /// A attribute node — the fundamental unit of the attribute graph.
@@ -91,7 +88,10 @@ impl AttributeNode {
 
     /// Evaluate this node: evaluate **all** modifiers (ignoring tags), then reduce.
     pub fn evaluate(&self, context: &AttributeContext) -> f32 {
-        let iter = self.modifiers.iter().map(|tm| tm.modifier.evaluate(context));
+        let iter = self
+            .modifiers
+            .iter()
+            .map(|tm| tm.modifier.evaluate(context));
         self.reduce_iter(iter)
     }
 
@@ -211,10 +211,7 @@ mod tests {
         assert_eq!(node.evaluate_tagged(&ctx, melee), 5.0);
 
         // FIRE|PHYSICAL|MELEE: all three match = 25 + 10 + 5 = 40
-        assert_eq!(
-            node.evaluate_tagged(&ctx, fire | physical | melee),
-            40.0
-        );
+        assert_eq!(node.evaluate_tagged(&ctx, fire | physical | melee), 40.0);
     }
 
     #[test]

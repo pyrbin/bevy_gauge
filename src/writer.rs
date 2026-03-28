@@ -14,11 +14,13 @@
 
 use bevy::prelude::*;
 
-use crate::attributes::Attributes;
-use crate::expr::CompileError;
-use crate::modifier::Modifier;
-use crate::node::ReduceFn;
-use crate::tags::TagMask;
+use crate::{
+    attributes::Attributes,
+    expr::CompileError,
+    modifier::Modifier,
+    node::ReduceFn,
+    tags::TagMask,
+};
 
 /// Entity-bound attribute mutation API.
 ///
@@ -35,10 +37,21 @@ pub trait AttributeWriter {
     fn add_modifier_tagged(&mut self, attr: &str, modifier: impl Into<Modifier>, tag: TagMask);
 
     /// Add an untagged modifier with a specific reduce function.
-    fn add_modifier_with_reduce(&mut self, attr: &str, modifier: impl Into<Modifier>, reduce: ReduceFn);
+    fn add_modifier_with_reduce(
+        &mut self,
+        attr: &str,
+        modifier: impl Into<Modifier>,
+        reduce: ReduceFn,
+    );
 
     /// Add a tagged modifier with a specific reduce function.
-    fn add_modifier_tagged_with_reduce(&mut self, attr: &str, modifier: impl Into<Modifier>, tag: TagMask, reduce: ReduceFn);
+    fn add_modifier_tagged_with_reduce(
+        &mut self,
+        attr: &str,
+        modifier: impl Into<Modifier>,
+        tag: TagMask,
+        reduce: ReduceFn,
+    );
 
     /// Add an untagged expression modifier.
     fn add_expr_modifier(&mut self, attr: &str, expr: &str) -> Result<(), CompileError>;
@@ -132,21 +145,37 @@ pub struct BoundAttributesMut<'a, 'w, 's, F: bevy::ecs::query::QueryFilter + 'st
     pub(crate) attrs: &'a mut crate::attributes_mut::AttributesMut<'w, 's, F>,
 }
 
-impl<F: bevy::ecs::query::QueryFilter + 'static> AttributeWriter for BoundAttributesMut<'_, '_, '_, F> {
+impl<F: bevy::ecs::query::QueryFilter + 'static> AttributeWriter
+    for BoundAttributesMut<'_, '_, '_, F>
+{
     fn add_modifier(&mut self, attr: &str, modifier: impl Into<Modifier>) {
         self.attrs.add_modifier(self.entity, attr, modifier);
     }
 
     fn add_modifier_tagged(&mut self, attr: &str, modifier: impl Into<Modifier>, tag: TagMask) {
-        self.attrs.add_modifier_tagged(self.entity, attr, modifier, tag);
+        self.attrs
+            .add_modifier_tagged(self.entity, attr, modifier, tag);
     }
 
-    fn add_modifier_with_reduce(&mut self, attr: &str, modifier: impl Into<Modifier>, reduce: ReduceFn) {
-        self.attrs.add_modifier_with_reduce(self.entity, attr, modifier, reduce);
+    fn add_modifier_with_reduce(
+        &mut self,
+        attr: &str,
+        modifier: impl Into<Modifier>,
+        reduce: ReduceFn,
+    ) {
+        self.attrs
+            .add_modifier_with_reduce(self.entity, attr, modifier, reduce);
     }
 
-    fn add_modifier_tagged_with_reduce(&mut self, attr: &str, modifier: impl Into<Modifier>, tag: TagMask, reduce: ReduceFn) {
-        self.attrs.add_modifier_tagged_with_reduce(self.entity, attr, modifier, tag, reduce);
+    fn add_modifier_tagged_with_reduce(
+        &mut self,
+        attr: &str,
+        modifier: impl Into<Modifier>,
+        tag: TagMask,
+        reduce: ReduceFn,
+    ) {
+        self.attrs
+            .add_modifier_tagged_with_reduce(self.entity, attr, modifier, tag, reduce);
     }
 
     fn add_expr_modifier(&mut self, attr: &str, expr: &str) -> Result<(), CompileError> {
@@ -159,7 +188,8 @@ impl<F: bevy::ecs::query::QueryFilter + 'static> AttributeWriter for BoundAttrib
         expr: &str,
         tag: TagMask,
     ) -> Result<(), CompileError> {
-        self.attrs.add_expr_modifier_tagged(self.entity, attr, expr, tag)
+        self.attrs
+            .add_expr_modifier_tagged(self.entity, attr, expr, tag)
     }
 
     fn remove_modifier(&mut self, attr: &str, modifier: &Modifier) {
@@ -167,7 +197,8 @@ impl<F: bevy::ecs::query::QueryFilter + 'static> AttributeWriter for BoundAttrib
     }
 
     fn remove_modifier_tagged(&mut self, attr: &str, modifier: &Modifier, tag: TagMask) {
-        self.attrs.remove_modifier_tagged(self.entity, attr, modifier, tag);
+        self.attrs
+            .remove_modifier_tagged(self.entity, attr, modifier, tag);
     }
 
     fn set(&mut self, attr: &str, value: f32) {

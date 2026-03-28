@@ -38,13 +38,7 @@ fn main() {
     App::new()
         .add_plugins(MinimalPlugins)
         .add_plugins(AttributesPlugin)
-        .add_systems(
-            Startup,
-            (
-                spawn,
-                demo.after(spawn),
-            ),
-        )
+        .add_systems(Startup, (spawn, demo.after(spawn)))
         .run();
 }
 
@@ -85,7 +79,6 @@ fn spawn(mut commands: Commands) {
             Name::new("Skeleton"),
             attributes! {
                 "Life.base" => 100.0,
-                @complex "Life" => [("base", ReduceFn::Sum), ("increased", ReduceFn::Sum)] => "base * (1 + increased)",
             },
         ))
         .id();
@@ -110,6 +103,17 @@ fn demo(handles: Res<Entities>, mut attributes: AttributesMut) {
     let warlock = handles.warlock;
     let skeleton = handles.skeleton;
 
+    // Structure Life as: Life = base * (1 + increased)
+    // This avoids self-referential expressions (a modifier on Life reading Life).
+    attributes
+        .complex_attribute(
+            skeleton,
+            "Life",
+            &[("base", ReduceFn::Sum), ("increased", ReduceFn::Sum)],
+            "base * (1 + increased)",
+        )
+        .expect("valid expression");
+
     // --- Initial state ---
     println!("=== Initial state ===\n");
     print_skeleton_life("Skeleton", skeleton, &mut attributes);
@@ -118,7 +122,11 @@ fn demo(handles: Res<Entities>, mut attributes: AttributesMut) {
     println!("=== Necromancer equips Crown ===\n");
     attributes.register_source(necro, "Equipment", crown);
     attributes
-        .add_expr_modifier(necro, "IncreasedMinionLife", "IncreasedMinionLife@Equipment")
+        .add_expr_modifier(
+            necro,
+            "IncreasedMinionLife",
+            "IncreasedMinionLife@Equipment",
+        )
         .expect("valid expression");
 
     let necro_bonus = attributes.evaluate(necro, "IncreasedMinionLife");
@@ -155,7 +163,11 @@ fn demo(handles: Res<Entities>, mut attributes: AttributesMut) {
     // Equip on warlock
     attributes.register_source(warlock, "Equipment", crown);
     attributes
-        .add_expr_modifier(warlock, "IncreasedMinionLife", "IncreasedMinionLife@Equipment")
+        .add_expr_modifier(
+            warlock,
+            "IncreasedMinionLife",
+            "IncreasedMinionLife@Equipment",
+        )
         .expect("valid expression");
 
     // Re-point the skeleton's owner

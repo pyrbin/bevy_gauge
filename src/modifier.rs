@@ -1,6 +1,4 @@
-use crate::context::AttributeContext;
-use crate::expr::Expr;
-use crate::tags::TagMask;
+use crate::{context::AttributeContext, expr::Expr, tags::TagMask};
 
 /// A modifier that contributes a value to a attribute node.
 ///

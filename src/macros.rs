@@ -5,88 +5,62 @@
 ///
 /// ```ignore
 /// mod_set! {
-///     "AttributeName" => value,                         // untagged modifier
-///     "AttributeName" [TAG_EXPR] => value,              // tagged modifier
-///     @build ComplexAttribute::new(...),                 // attribute builder
+///     "AttributeName" => value,                         // string literal
+///     STAT_KEY => value,                                // any Deref<Target=str>
+///     "AttributeName" [TAG_EXPR] => value,              // tagged (literal only)
 /// }
 /// ```
 ///
+/// - **`attribute`** can be a string literal or any expression whose `&` form
+///   coerces to `&str` (e.g. a `StatKey` newtype with `Deref<Target=str>`).
 /// - **`value`** can be an `f32` literal (becomes a flat modifier) or a
 ///   `&str` / string literal (becomes an expression modifier compiled at
 ///   apply time).
 /// - **`TAG_EXPR`** is any Rust expression that evaluates to a [`TagMask`].
-///   Typically `FIRE | MELEE` or `DamageTags::PHYSICAL`.
-/// - **`@build`** adds an [`AttributeBuilder`](crate::modifier_set::AttributeBuilder)
-///   that runs before modifier entries during apply.
+///   Tagged entries require string literal attribute names.
 ///
 /// # Example
 ///
 /// ```ignore
-/// let set = mod_set! {
-///     "Damage.base" => 50.0,
+/// let buff = mod_set! {
+///     "Damage.Increased" => 0.25,
 ///     "Damage.Added" [FIRE | MELEE] => 10.0,
-///     @build ComplexAttribute::new("Damage",
-///         &[("base", ReduceFn::Sum), ("increased", ReduceFn::Sum)],
-///         "base * (1 + increased)",
-///     ),
+///     "Health" => "Strength * 2.0",
 /// };
-/// set.apply_all(entity, &mut attributes);
+/// buff.apply(entity, &mut attributes);
 /// ```
 #[macro_export]
 macro_rules! mod_set {
-    // ── @munch arms (listed before the entry point to avoid shadowing) ──
+    // Internal arms must precede the entry point so `@munch` tokens aren't
+    // swallowed by the catch-all `{ $($tt:tt)* }`. Tagged (literal) arms must
+    // precede untagged (expr) arms because `$attr:expr` would greedily consume
+    // `"attr"[tag]` as an indexing expression.
 
-    // Terminal: nothing left
-    (@munch $set:ident,) => {};
+    (@munch $set:ident;) => {};
 
-    // Complex attribute shorthand: @complex "name" => [parts] => "expr"
-    (@munch $set:ident, @complex $name:literal => [ $( ($part:literal, $reduce:expr) ),* $(,)? ] => $expr:literal , $($rest:tt)*) => {
-        $set.add_builder($crate::modifier_set::ComplexAttribute::new(
-            $name, &[ $( ($part, $reduce) ),* ], $expr,
-        ));
-        $crate::mod_set!(@munch $set, $($rest)*);
+    (@munch $set:ident; $attr:literal [ $tag:expr ] => $val:expr, $($rest:tt)*) => {
+        $set.add_tagged($attr, $val, $tag);
+        $crate::mod_set!(@munch $set; $($rest)*);
     };
-    (@munch $set:ident, @complex $name:literal => [ $( ($part:literal, $reduce:expr) ),* $(,)? ] => $expr:literal) => {
-        $set.add_builder($crate::modifier_set::ComplexAttribute::new(
-            $name, &[ $( ($part, $reduce) ),* ], $expr,
-        ));
+    // Internal: tagged entry (last, no trailing comma)
+    (@munch $set:ident; $attr:literal [ $tag:expr ] => $val:expr) => {
+        $set.add_tagged($attr, $val, $tag);
     };
 
-    // Builder: @build expr , ...rest
-    (@munch $set:ident, @build $builder:expr , $($rest:tt)*) => {
-        $set.add_builder($builder);
-        $crate::mod_set!(@munch $set, $($rest)*);
+    // Internal: untagged entry (with trailing comma)
+    (@munch $set:ident; $attr:expr => $val:expr, $($rest:tt)*) => {
+        $set.add(&$attr, $val);
+        $crate::mod_set!(@munch $set; $($rest)*);
     };
-    // Builder: @build expr (terminal)
-    (@munch $set:ident, @build $builder:expr) => {
-        $set.add_builder($builder);
-    };
-
-    // Tagged modifier: "attr" [TAG] => value , ...rest
-    (@munch $set:ident, $attribute:literal [ $($tag:tt)+ ] => $value:expr , $($rest:tt)*) => {
-        $set.add_tagged($attribute, $value, $($tag)+);
-        $crate::mod_set!(@munch $set, $($rest)*);
-    };
-    // Tagged modifier: "attr" [TAG] => value (terminal)
-    (@munch $set:ident, $attribute:literal [ $($tag:tt)+ ] => $value:expr) => {
-        $set.add_tagged($attribute, $value, $($tag)+);
+    // Internal: untagged entry (last, no trailing comma)
+    (@munch $set:ident; $attr:expr => $val:expr) => {
+        $set.add(&$attr, $val);
     };
 
-    // Untagged modifier: "attr" => value , ...rest
-    (@munch $set:ident, $attribute:literal => $value:expr , $($rest:tt)*) => {
-        $set.add($attribute, $value);
-        $crate::mod_set!(@munch $set, $($rest)*);
-    };
-    // Untagged modifier: "attr" => value (terminal)
-    (@munch $set:ident, $attribute:literal => $value:expr) => {
-        $set.add($attribute, $value);
-    };
-
-    // ── Entry point (must be last — $($tt:tt)* matches everything) ──────
-
+    // Entry point (must be last — @munch arms above take priority)
     { $($tt:tt)* } => {{
         let mut _set = $crate::modifier_set::ModifierSet::new();
-        $crate::mod_set!(@munch _set, $($tt)*);
+        $crate::mod_set!(@munch _set; $($tt)*);
         _set
     }};
 }
@@ -107,12 +81,7 @@ macro_rules! mod_set {
 ///     Attributes::new(),
 ///     attributes! {
 ///         "Strength" => 50.0,
-///         "Damage.Added" [FIRE | MELEE] => 10.0,
-///         "Health" => "Strength * 2.0",
-///         @build ComplexAttribute::new("Health",
-///             &[("base", ReduceFn::Sum), ("increased", ReduceFn::Sum)],
-///             "base * (1 + increased)",
-///         ),
+///         DAMAGE => 20.0,
 ///     },
 /// ));
 /// ```

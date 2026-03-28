@@ -23,12 +23,12 @@
 //! });
 //! ```
 
-use bevy::ecs::system::SystemState;
-use bevy::ecs::world::EntityWorldMut;
-use bevy::prelude::*;
+use bevy::{
+    ecs::{system::SystemState, world::EntityWorldMut},
+    prelude::*,
+};
 
-use crate::attributes_mut::AttributesMut;
-use crate::writer::BoundAttributesMut;
+use crate::{attributes_mut::AttributesMut, writer::BoundAttributesMut};
 
 /// Extension trait on [`EntityCommands`] for deferred attribute operations.
 pub trait AttributeCommandsExt {

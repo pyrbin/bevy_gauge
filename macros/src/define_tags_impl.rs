@@ -1,8 +1,13 @@
 use quote::{format_ident, quote};
-use syn::{braced, parse_macro_input, Ident, Token};
-use syn::parse::{Parse, ParseStream};
-use syn::punctuated::Punctuated;
-use syn::token::Comma;
+use syn::{
+    Ident,
+    Token,
+    braced,
+    parse::{Parse, ParseStream},
+    parse_macro_input,
+    punctuated::Punctuated,
+    token::Comma,
+};
 
 struct MacroArgs {
     struct_name: Ident,
@@ -14,7 +19,10 @@ impl Parse for MacroArgs {
         let struct_name: Ident = input.parse()?;
         input.parse::<Token![,]>()?;
         let categories = input.parse_terminated(Tag::parse, Comma)?;
-        Ok(MacroArgs { struct_name, categories })
+        Ok(MacroArgs {
+            struct_name,
+            categories,
+        })
     }
 }
 
@@ -73,8 +81,7 @@ impl Parse for Tag {
         let children = if input.peek(syn::token::Brace) {
             let content;
             let _brace_token = braced!(content in input);
-            let child_list: Punctuated<Tag, Comma> =
-                content.parse_terminated(Tag::parse, Comma)?;
+            let child_list: Punctuated<Tag, Comma> = content.parse_terminated(Tag::parse, Comma)?;
             child_list.into_iter().collect()
         } else {
             Vec::new()

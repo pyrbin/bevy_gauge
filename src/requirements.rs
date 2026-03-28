@@ -19,8 +19,7 @@
 
 use bevy::prelude::*;
 
-use crate::attributes::Attributes;
-use crate::expr::Expr;
+use crate::{attributes::Attributes, expr::Expr};
 
 // ---------------------------------------------------------------------------
 // Core types
@@ -55,18 +54,19 @@ impl AttributeRequirement {
     pub fn met(&mut self, attrs: &Attributes) -> bool {
         let expr = match &self.compiled {
             Some(expr) => expr,
-            None => {
-                match Expr::compile(&self.source, None) {
-                    Ok(expr) => {
-                        self.compiled = Some(expr);
-                        self.compiled.as_ref().unwrap()
-                    }
-                    Err(err) => {
-                        warn!("AttributeRequirement compile error for '{}': {}", self.source, err);
-                        return false;
-                    }
+            None => match Expr::compile(&self.source, None) {
+                Ok(expr) => {
+                    self.compiled = Some(expr);
+                    self.compiled.as_ref().unwrap()
                 }
-            }
+                Err(err) => {
+                    warn!(
+                        "AttributeRequirement compile error for '{}': {}",
+                        self.source, err
+                    );
+                    return false;
+                }
+            },
         };
         expr.evaluate(&attrs.context) != 0.0
     }
@@ -164,9 +164,7 @@ macro_rules! requires {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::attribute_id::Interner;
-    use crate::modifier::Modifier;
-    use crate::node::ReduceFn;
+    use crate::{attribute_id::Interner, modifier::Modifier, node::ReduceFn};
 
     fn test_interner() -> Interner {
         // First call creates and sets the global; subsequent calls are no-ops.

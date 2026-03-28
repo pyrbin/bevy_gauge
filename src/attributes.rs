@@ -2,10 +2,13 @@ use std::collections::{HashMap, HashSet};
 
 use bevy::prelude::*;
 
-use crate::context::AttributeContext;
-use crate::node::{ReduceFn, AttributeNode};
-use crate::attribute_id::{global_rodeo, AttributeId};
-use crate::tags::TagMask;
+use crate::{
+    attribute_id::{AttributeId, global_rodeo},
+    context::AttributeContext,
+    modifier::Modifier,
+    node::{AttributeNode, ReduceFn},
+    tags::TagMask,
+};
 
 /// Template for lazy materialization of tagged complex attributes.
 ///
@@ -128,12 +131,71 @@ impl Attributes {
         self.context.iter()
     }
 
+    // --- Direct mutation (no dependency graph, for exclusive systems) ---
+
+    /// Add a flat modifier to an attribute directly, bypassing `AttributesMut`.
+    ///
+    /// Use this when you have `&mut World` and can't construct `AttributesMut`.
+    /// **Does not propagate** through the dependency graph — only use for
+    /// flat modifiers on leaf attributes that have no cross-entity dependents.
+    pub fn add_flat(&mut self, name: &str, value: f32) {
+        let id = AttributeId(global_rodeo().get_or_intern(name));
+        let node = self.ensure_node(id, ReduceFn::Sum);
+        node.add_modifier(Modifier::Flat(value));
+        self.evaluate_and_cache(id);
+    }
+
+    /// Replace all untagged flat modifiers on an attribute with a single value.
+    ///
+    /// Equivalent to [`AttributesMut::set_base`](crate::attributes_mut::AttributesMut::set_base)
+    /// but for exclusive `&mut World` systems that cannot construct `AttributesMut`.
+    ///
+    /// **Does not propagate** through the dependency graph — only use for
+    /// leaf attributes that have no cross-entity dependents (e.g., pool values
+    /// like `Health.current` or `Cooldown.current`).
+    pub fn set_base(&mut self, name: &str, value: f32) {
+        let id = AttributeId(global_rodeo().get_or_intern(name));
+        let node = self.ensure_node(id, ReduceFn::Sum);
+        node.modifiers
+            .retain(|tm| !(tm.tag.is_empty() && matches!(tm.modifier, Modifier::Flat(_))));
+        node.modifiers
+            .push(crate::modifier::TaggedModifier::global(Modifier::Flat(
+                value,
+            )));
+        self.evaluate_and_cache(id);
+    }
+
+    /// Ensure a Product-reducing node exists for the given attribute.
+    ///
+    /// Product nodes multiply their modifiers as `∏(1 + value)`.
+    /// An empty Product node evaluates to 1.0 (the multiplicative identity).
+    /// Use for rate-style attributes where modifiers are multiplicative
+    /// (e.g., cooldown_rate where Frozen = ×0, Slow = ×0.5, Haste = ×2).
+    pub fn init_product(&mut self, name: &str) {
+        let id = AttributeId(global_rodeo().get_or_intern(name));
+        self.ensure_node(id, ReduceFn::Product);
+        self.evaluate_and_cache(id);
+    }
+
+    /// Remove a flat modifier from an attribute directly.
+    ///
+    /// Same caveats as [`add_flat`](Self::add_flat).
+    pub fn remove_flat(&mut self, name: &str, value: f32) {
+        let id = AttributeId(global_rodeo().get_or_intern(name));
+        if let Some(node) = self.nodes.get_mut(&id) {
+            node.remove_modifier(&Modifier::Flat(value));
+            self.evaluate_and_cache(id);
+        }
+    }
+
     // --- Internal mutation methods (used by AttributesMut) ---
 
     /// Ensure a node exists for the given attribute, creating one with the given
     /// reduce function if absent.
     pub(crate) fn ensure_node(&mut self, id: AttributeId, reduce: ReduceFn) -> &mut AttributeNode {
-        self.nodes.entry(id).or_insert_with(|| AttributeNode::new(reduce))
+        self.nodes
+            .entry(id)
+            .or_insert_with(|| AttributeNode::new(reduce))
     }
 
     /// Re-evaluate a attribute node and update the context. Returns the new value.
@@ -183,8 +245,7 @@ impl Attributes {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::attribute_id::Interner;
-    use crate::modifier::Modifier;
+    use crate::{attribute_id::Interner, modifier::Modifier};
 
     #[test]
     fn empty_attributes() {
